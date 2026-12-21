@@ -2,7 +2,7 @@
 >
 > This repository contains [imubit/qt-data-extractor](https://github.com/imubit/qt-data-extractor) at tag `0.4.5`, plus a copy of [imubit/data-agent-zip](https://github.com/imubit/data-agent-zip) (0.1.2) in `vendor/data-agent-zip` with one fix: every `writestr()` call in `connector.py` now passes `compress_type=zipfile.ZIP_DEFLATED`. Before the fix, extraction zips were written uncompressed (`ZIP_STORED`). The full diff is in `vendor/SER-6482-data-agent-zip-compression.patch`.
 >
-> Other changes: `setup.cfg` requires `data-agent-zip>=0.1.3`. The upstream CI workflow is replaced by `.github/workflows/build-windows.yml`, which tests the connector, runs a fake-historian extraction, builds the Windows .exe, checks that the fixed connector is bundled, and uploads a test package. `tests/e2e/` and `packaging/` were added.
+> Other changes: `setup.cfg` requires `data-agent-zip>=0.1.3`. The upstream CI workflow is replaced by `.github/workflows/build-windows.yml`, which tests the connector, runs a fake-historian extraction, builds the Windows .exe, checks that the fixed connector is bundled, and uploads a test package. `tests/e2e/` and `packaging/` were added. `constraints-0.4.5.txt` pins every dependency to what a fresh install picked on 2024-09-04, the 0.4.5 release date, so the only intended difference from 0.4.5 is the compression fix.
 >
 > Both upstream projects are LGPL-3.0, and that license still applies here (see `LICENSE.txt`). This repo is for testing only: official releases come from the upstream repositories.
 

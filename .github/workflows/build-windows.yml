@@ -28,12 +28,12 @@ jobs:
 
       - name: Base tooling
         # data-agent's PyInstaller hook needs pkg_resources, which setuptools 81+ removed
-        run: python -m pip install "setuptools<81" wheel "pyinstaller<7" pytest
+        run: python -m pip install -c constraints-0.4.5.txt "setuptools<81" wheel pyinstaller pytest
 
       - name: Install fixed data-agent-zip (vendored)
         env:
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ env.ZIP_CONNECTOR_VERSION }}
-        run: python -m pip install ./vendor/data-agent-zip
+        run: python -m pip install -c constraints-0.4.5.txt ./vendor/data-agent-zip
 
       - name: Unit tests - data-agent-zip (includes compression regression test)
         working-directory: vendor/data-agent-zip
@@ -45,11 +45,12 @@ jobs:
       - name: Install data extractor
         env:
           SETUPTOOLS_SCM_PRETEND_VERSION: ${{ env.BUILD_VERSION }}
-        run: python -m pip install ".[winexe]"
+        run: python -m pip install -c constraints-0.4.5.txt ".[winexe]"
 
       - name: Confirm the fixed connector is the one installed
         run: |
           pip show data-agent-zip
+          pip freeze
           python -c "import data_agent_zip.connector as c, inspect; s = inspect.getsource(c); assert s.count('compress_type=zipfile.ZIP_DEFLATED') == 4, 'unpatched connector installed'; print('patched connector installed')"
 
       - name: Build data-extractor.exe (same command as upstream tox winexe)
