@@ -1,0 +1,2 @@
+[data_agent.connectors]
+fake = data_agent.connectors.fake_connector:FakeConnector

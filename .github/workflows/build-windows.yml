@@ -1,0 +1,90 @@
+name: Build Windows test build (SER-6482)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  BUILD_VERSION: 0.4.6rc1
+  ZIP_CONNECTOR_VERSION: 0.1.3
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9" # same as the upstream release build
+
+      - name: Base tooling
+        # data-agent's PyInstaller hook needs pkg_resources, which setuptools 81+ removed
+        run: python -m pip install "setuptools<81" wheel "pyinstaller<7" pytest
+
+      - name: Install fixed data-agent-zip (vendored)
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ env.ZIP_CONNECTOR_VERSION }}
+        run: python -m pip install ./vendor/data-agent-zip
+
+      - name: Unit tests - data-agent-zip (includes compression regression test)
+        working-directory: vendor/data-agent-zip
+        run: python -m pytest -o addopts="" -p no:cacheprovider tests -v
+
+      - name: End-to-end extraction test (fake historian -> zip, same calls as the GUI)
+        run: python tests/e2e/e2e_extract.py "$env:RUNNER_TEMP\e2e.zip"
+
+      - name: Install data extractor
+        env:
+          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ env.BUILD_VERSION }}
+        run: python -m pip install ".[winexe]"
+
+      - name: Confirm the fixed connector is the one installed
+        run: |
+          pip show data-agent-zip
+          python -c "import data_agent_zip.connector as c, inspect; s = inspect.getsource(c); assert s.count('compress_type=zipfile.ZIP_DEFLATED') == 4, 'unpatched connector installed'; print('patched connector installed')"
+
+      - name: Build data-extractor.exe (same command as upstream tox winexe)
+        run: >-
+          pyinstaller --distpath dist/windows --workpath build --icon=static/logo-256.ico --windowed
+          --hiddenimport win32timezone --hiddenimport data_agent
+          --add-data "src/qt_data_extractor/design/*.ui;design"
+          --additional-hooks-dir "src/qt_data_extractor/hooks"
+          -F "src/qt_data_extractor/main.py" -n data-extractor
+
+      - name: Verify the exe bundles the fixed connector
+        run: python tests/e2e/verify_bundle.py dist/windows/data-extractor.exe
+
+      - name: Smoke test - exe starts and stays up
+        continue-on-error: true # runner has no PI SDK; a failure here is a warning, not a verdict
+        run: |
+          $p = Start-Process -FilePath dist/windows/data-extractor.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "data-extractor.exe exited early with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+          Write-Output "exe started and ran for 20s"
+
+      - name: Package test build
+        run: |
+          $out = "package"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item dist/windows/data-extractor.exe $out/
+          $hash = (Get-FileHash $out/data-extractor.exe -Algorithm SHA256).Hash
+          "$hash  data-extractor.exe" | Out-File -Encoding ascii $out/SHA256.txt
+          Copy-Item packaging/README.txt $out/README.txt
+          "### data-extractor $env:BUILD_VERSION (SER-6482 test build)`nSHA256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+
+      # The artifact downloads as data-extractor-<version>-SER6482.zip holding exe + README + SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data-extractor-${{ env.BUILD_VERSION }}-SER6482
+          path: package/
+          retention-days: 30
